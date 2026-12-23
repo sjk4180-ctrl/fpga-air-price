@@ -71,6 +71,7 @@ flowchart LR
 | `rtl/common` | FND 표시, 버튼 디바운스 |
 | `constraints`, `ip` | Basys3 핀 설정(XDC), Clocking Wizard IP |
 | `tb` | `tb_pen_detect` (펜 인식 검증) |
+| `firmware/stm32_ov7670` | 카메라 레지스터를 설정하는 STM32 펌웨어 ([설명과 출처](firmware/stm32_ov7670/README.md)) |
 | `docs`, `media` | 발표 자료, 시연 영상 |
 
 ---
@@ -186,7 +187,11 @@ iverilog -g2012 -o pd.vvp rtl/pen_detect/*.sv tb/tb_pen_detect.sv && vvp pd.vvp
 2. Top을 `top_Mini_PJT`로 설정하고 비트스트림을 생성해 보드에 올립니다.
 3. 펜 인식만 시뮬레이션하려면 Simulation Top을 `tb_pen_detect`로 설정합니다.
 
-> 이 저장소에는 FPGA 설계만 있습니다. 게임 전체를 실행하려면 카메라를 설정하는 STM32 펌웨어와 PC 앱이 추가로 필요합니다.
+4. 카메라 설정용 STM32 펌웨어는 [`firmware/stm32_ov7670`](firmware/stm32_ov7670/README.md)의 안내대로 NUCLEO-F411RE에 올립니다.
+
+> PC 앱은 이 저장소에 없습니다. 게임 전체를 실행하려면 PC 앱이 추가로 필요합니다.
+
+> `firmware/stm32_ov7670`은 GPL-3.0으로 공개된 OV7670 드라이버를 수정해 사용하므로, 이 폴더에는 [GPL-3.0](firmware/stm32_ov7670/LICENSE)이 적용됩니다.
 
 ## 🚀 발전 방향
 
