@@ -3,7 +3,11 @@
 Basys3 FPGA와 OV7670 카메라로 **허공에 든 색 펜을 실시간으로 인식해 화면에 그림을 그리고**, 그려진 그림의 "가격"을 PC의 두 플레이어가 맞히는 게임입니다.
 카메라 입력부터 펜 인식, 그리기, 가격 계산, 승자 판정, PC와의 UART 통신까지 모두 하드웨어(SystemVerilog)로 구현했습니다.
 
-> 📅 2026.12 · 👥 6인 팀 프로젝트 ([팀원 이름]) · 🙋 **담당: Pen Detect (카메라 영상에서 펜 색·위치 인식)** · 🛠 SystemVerilog, Vivado, Basys3, OV7670, VGA, UART
+> 📅 2026.12.14 ~ 2026.12.23 · 👥 6인 팀 프로젝트 (김종윤, 노승태, 설재광, 이서희, 정성하, 조수현) · 🙋 **담당: Pen Detect (카메라 영상에서 펜 색·위치 인식)** · 🛠 SystemVerilog, Vivado, Basys3, OV7670, VGA, UART
+
+📑 [발표 자료 (pptx)](docs/AIR_PRICE_presentation.pptx) · 🎬 [시연 영상 (mp4)](media/demo.mp4)
+
+![AIR PRICE 시연](media/demo.gif)
 
 ---
 
@@ -26,7 +30,7 @@ stateDiagram-v2
 1. **DRAW (60초)**: 카메라 앞에서 빨강·초록·파랑 펜을 움직이면 VGA 화면의 캔버스에 해당 색으로 그려집니다. FND에 남은 시간이 표시됩니다.
 2. **CALC**: 색별로 칠한 칸 수 × 라운드마다 무작위로 뽑은 색별 계수(10 / 30 / 55 / 75, LFSR 난수)로 그림 가격을 계산합니다. (최대 99,990)
 3. **SEND_IMG**: 캔버스 이미지(9,600바이트)와 색별 계수를 UART(115200 bps)로 PC에 보냅니다.
-4. **JUDGE**: PC에서 두 플레이어가 가격을 예측해 보내면, 오차가 작은 쪽이 이깁니다. 정확히 맞히면 3점, 오차 5% 이내면 2점, 그 외 승리는 1점입니다.
+4. **JUDGE**: PC에서 두 플레이어가 가격을 예측해 보내고 입력 완료 신호(`GUESS_DONE`, 0x05)가 오면 한 번 판정합니다. 오차가 작은 쪽이 이기고, 같으면 공동 승리입니다. 정확히 맞히면 3점, 오차 5% 이내면 2점, 그 외 승리는 1점입니다.
 5. **SEND_RESULT**: 정답 가격, 각 플레이어의 오차, 승자를 PC로 보냅니다. 라운드 수는 PC 시작 명령에서 정합니다.
 
 PC와의 연결은 heartbeat로 감시해서, 연결이 끊기면 게임을 초기화합니다.
@@ -49,6 +53,13 @@ flowchart LR
     JUDGE --> UART
 ```
 
+<details>
+<summary>모듈별 인터페이스 신호 (발표 자료)</summary>
+
+![모듈별 인터페이스 신호](images/architecture.png)
+
+</details>
+
 | 폴더 | 내용 |
 |---|---|
 | `rtl/top` | 최상위 모듈 `top_Mini_PJT` (클럭, 리셋 동기화, 모듈 연결) |
@@ -60,6 +71,7 @@ flowchart LR
 | `rtl/common` | FND 표시, 버튼 디바운스 |
 | `constraints`, `ip` | Basys3 핀 설정(XDC), Clocking Wizard IP |
 | `tb` | `tb_pen_detect` (펜 인식 검증) |
+| `docs`, `media` | 발표 자료, 시연 영상 |
 
 ---
 
@@ -124,6 +136,36 @@ iverilog -g2012 -o pd.vvp rtl/pen_detect/*.sv tb/tb_pen_detect.sv && vvp pd.vvp
 
 ![색 임계값 재설정 전후](images/troubleshooting_color_threshold.png)
 
+### 느낀 점
+
+처음에는 이상적인 색 값을 기준으로 설계했지만, 실제 카메라로 들어오는 RGB 값은 오차가 커서 펜이 인식되지 않았습니다. 측정한 값으로 범위를 넓히자 이번에는 배경 노이즈가 늘었고, 이를 제거하고 펜의 중심을 찾는 과정을 구현하는 것이 재미있었습니다.
+
+---
+
+## 🧪 팀 검증 결과
+
+발표 자료에 정리된 다른 모듈의 검증 결과입니다. 이 검증에 쓴 테스트벤치와 UVM 환경은 저장소에 포함하지 않았습니다.
+
+| 모듈 | 방법 | 결과 |
+|---|---|---|
+| UART 통신 | UVM 검증, 미검증 항목을 찾아 케이스 추가 | 종합 커버리지 40%대 → 92% |
+| 승자 판정 `judge_v2` | 시뮬레이션 2,022회 (경계값 22 + 랜덤 2,000) | 기대값과 불일치 0회 |
+| 가격 계산 `value_calc` | 3라운드 시나리오 시뮬레이션 | 555 / 1,385 / 200원, 손 계산과 일치 |
+
+![UART UVM 커버리지](images/uart_uvm_coverage.png)
+
+## 🔧 팀 트러블슈팅
+
+**PC 앱과 FPGA의 진행 단계가 어긋남**
+- **문제**: PC 앱은 아직 가격을 추측하는 중인데 FPGA가 먼저 판정으로 넘어가 추측값을 받지 못함
+- **원인**: FPGA FSM이 PC 앱의 입력 완료를 기다리지 않음
+- **해결**: PC 앱이 추측을 마치면 `GUESS_DONE`(0x05)을 보내고, FPGA는 이 신호를 받은 뒤에만 판정 시작
+
+**게임이 끝나도 그림이 지워지지 않음**
+- **문제**: 마지막 라운드 뒤 대기 화면에 이전 그림이 남음
+- **원인**: `canvas_clear`가 다음 라운드를 시작할 때만 발생
+- **해결**: 마지막 라운드의 결과 전송이 끝날 때도 `canvas_clear` 발생
+
 ---
 
 ## 🔌 하드웨어
@@ -132,7 +174,8 @@ iverilog -g2012 -o pd.vvp rtl/pen_detect/*.sv tb/tb_pen_detect.sv && vvp pd.vvp
 |---|---|
 | Basys3 (Artix-7) | 100 MHz → Clocking Wizard (시스템 100 MHz, 카메라 XCLK 25 MHz) |
 | OV7670 카메라 | Pmod JB/JC (PCLK, HREF, VSYNC, D[7:0], XCLK) |
-| 모니터 | VGA 640×480 |
+| NUCLEO-F411RE | OV7670 레지스터 설정 (I2C1: PB8 SCL, PB9 SDA) |
+| 화면 | VGA 640×480 → HDMI 변환 → USB 캡처 보드로 PC 앱에 입력 |
 | PC | USB-UART 115200 bps |
 | 버튼 | 시작(`btn_start`), 그리기 on/off(`btn_draw`), 리셋 |
 | FND / LED | 남은 시간·상태 표시 / 현재 라운드 |
@@ -142,3 +185,10 @@ iverilog -g2012 -o pd.vvp rtl/pen_detect/*.sv tb/tb_pen_detect.sv && vvp pd.vvp
 1. Vivado에서 Basys3(xc7a35tcpg236-1) 프로젝트를 만들고 `rtl/`, `constraints/`, `ip/clk_wiz_0/clk_wiz_0.xci`를 추가합니다.
 2. Top을 `top_Mini_PJT`로 설정하고 비트스트림을 생성해 보드에 올립니다.
 3. 펜 인식만 시뮬레이션하려면 Simulation Top을 `tb_pen_detect`로 설정합니다.
+
+> 이 저장소에는 FPGA 설계만 있습니다. 게임 전체를 실행하려면 카메라를 설정하는 STM32 펌웨어와 PC 앱이 추가로 필요합니다.
+
+## 🚀 발전 방향
+
+- **펜 3개 동시 인식**: 지금은 프레임마다 같은 색이 가장 많이 모인 셀 1곳만 펜으로 인식. 색별로 최다 셀을 따로 찾아 좌표 3개를 동시에 출력
+- **더 많은 색 구별**: 펜을 비추고 버튼을 누르면 기준값을 저장하는 색 학습 모드 추가
